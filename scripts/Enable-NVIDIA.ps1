@@ -41,9 +41,14 @@ function Expand-Package($url, $file, $sha, $strip) {
         if ($LASTEXITCODE) { throw "下载失败: $file" }
     }
     if ((Get-FileHash -LiteralPath $archive).Hash -ne $sha) { throw "SHA-256 校验失败: $file" }
-    $dir = Join-Path $work ($file + '.expanded')
+    $dir = Join-Path $work ([guid]::NewGuid().ToString('N').Substring(0,8))
     New-Item -Type Directory -Path $dir | Out-Null
-    & tar.exe -xf $archive -C $dir --strip-components $strip
+    if ($file.EndsWith('.whl')) {
+        # Exclude unused SDK headers (some exceed the Windows PowerShell path limit).
+        & tar.exe -xf $archive -C $dir '*.dll' '*/licenses/License.txt'
+    } else {
+        & tar.exe -xf $archive -C $dir --strip-components $strip
+    }
     if ($LASTEXITCODE) { throw "解压失败: $file" }
     return $dir
 }
@@ -94,6 +99,6 @@ try {
 } finally {
     # Only remove this invocation's randomly named staging directory, never the cache or user records.
     if ((Split-Path $work -Parent) -eq $engine -and (Split-Path $work -Leaf) -match '^cuda-stage-[a-f0-9]{32}$' -and (Test-Path -LiteralPath $work)) {
-        Remove-Item -LiteralPath $work -Recurse -Force
+        try { Remove-Item -LiteralPath $work -Recurse -Force } catch { Write-Warning "临时目录未清理完整：$work" }
     }
 }
